@@ -1,0 +1,13 @@
+{
+  "name": "@emporion/kalshi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "smoke": "NODE_USE_ENV_PROXY=1 tsx scripts/smoke.ts"
+  }
+}

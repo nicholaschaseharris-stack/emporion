@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.expo/
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+audit-log/
+ios/
+android/
