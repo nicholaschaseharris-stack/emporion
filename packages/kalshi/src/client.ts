@@ -1,6 +1,6 @@
 import type { Signer } from "./auth.js";
 import type {
-  Balance, CreateOrderV2Request, CreateOrderV2Response, Fill, Market, MarketPosition, Order, Orderbook, Series, Settlement,
+  Balance, Candle, CreateOrderV2Request, CreateOrderV2Response, Fill, Market, MarketPosition, Order, Orderbook, Series, Settlement,
 } from "./types.js";
 
 export const KALSHI_BASE_URLS = {
@@ -63,6 +63,10 @@ export class KalshiClient {
   }
   getOrderbook(ticker: string, depth = 10) {
     return this.req<{ orderbook_fp: Orderbook }>("GET", `/markets/${ticker}/orderbook`, { depth }).then((r) => r.orderbook_fp);
+  }
+  /** Hourly (60) or daily (1440) candles of the contract's own price. */
+  getCandles(seriesTicker: string, ticker: string, q: { start_ts: number; end_ts: number; period_interval: 1 | 60 | 1440 }) {
+    return this.req<{ candlesticks: Candle[] }>("GET", `/series/${seriesTicker}/markets/${ticker}/candlesticks`, q).then((r) => r.candlesticks);
   }
   getExchangeStatus() {
     return this.req<{ exchange_active: boolean; trading_active: boolean }>("GET", "/exchange/status");

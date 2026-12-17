@@ -33,3 +33,16 @@ export const shadow = {
 export const money = (cents: number | null | undefined) =>
   cents == null ? "--" : `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;
 export const pct = (cents: number | null | undefined) => (cents == null ? "--" : `${cents}¢`);
+
+/** Kalshi strike titles use values like 6974.9999; show them as traders would (6,975). */
+export function cleanTitle(t: string) {
+  return t
+    .replace(/(\d+)\.9{3,}\d*/g, (_, n) => (Number(n) + 1).toLocaleString("en-US"))
+    .replace(/\b(\d{5,})(\.\d+)?\b/g, (_m, n, d) => Number(n).toLocaleString("en-US") + (d && !/^\.0+$/.test(d) ? d : ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Market-implied chance: bid/ask midpoint, else last trade, else whichever side exists. */
+export const chanceOf = (m: { yesBidCents: number | null; yesAskCents: number | null; lastCents: number | null }) =>
+  m.yesBidCents != null && m.yesAskCents != null ? Math.round((m.yesBidCents + m.yesAskCents) / 2) : m.lastCents ?? m.yesAskCents ?? m.yesBidCents;

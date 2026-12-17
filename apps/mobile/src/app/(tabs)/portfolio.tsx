@@ -12,7 +12,7 @@ export default function Portfolio() {
   if (loading && !data) return <Loading />;
   if (!data) return <View style={{ padding: 16 }}><ErrorNote error={error ?? "Could not load portfolio"} onRetry={reload} /></View>;
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={c.gold} />}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, maxWidth: 640, width: "100%", alignSelf: "center" }} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={c.gold} />}>
       <Card featured>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <View>

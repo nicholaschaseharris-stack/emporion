@@ -1,43 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ApiError, api, type OrderInput, type Quote } from "../../api";
 import { Card, ErrorNote, GoldButton, H2, Loading, Meta, Num, RiskNote, Row } from "../../components/ui";
 import { Sparkline } from "../../components/Sparkline";
+import { ChanceChart } from "../../components/Chart";
+import { sheet } from "../../components/Toast";
 import { useAsync } from "../../components/useAsync";
 import { currentState } from "../../location";
 import { underlyingSeries } from "../../underlying";
-import { c, f, money, pct } from "../../theme";
+import { c, chanceOf, cleanTitle, f, money, pct, shadow } from "../../theme";
 
 export default function MarketScreen() {
   const { ticker } = useLocalSearchParams<{ ticker: string }>();
   const { width } = useWindowDimensions();
   const detail = useAsync(() => api.market(ticker), [ticker], 4000);
   const u = detail.data?.market.underlying;
-  const chart = useAsync(() => (u ? underlyingSeries(u) : Promise.resolve(null)), [u], 30_000);
+  const chart = useAsync(() => (u && !api.preview ? underlyingSeries(u) : Promise.resolve(null)), [u], 30_000);
+  const hist = useAsync(() => api.history(ticker), [ticker], 60_000);
 
   if (detail.loading && !detail.data) return <Loading />;
   if (!detail.data) return <View style={{ padding: 16 }}><ErrorNote error={detail.error ?? "Not found"} onRetry={detail.reload} /></View>;
   const { market: m, book, rules, contractTermsUrl } = detail.data;
   const maxSize = Math.max(1, ...book.yesBids.map((l) => l.size), ...book.yesAsks.map((l) => l.size));
 
+  const chance = chanceOf(m);
+  const cw = Math.min(width, 640) - 32 - 26;
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
-      <Stack.Screen options={{ title: m.underlying }} />
-      <Text style={s.title}>{m.title}</Text>
-      <Meta>{m.subtitle} · closes {new Date(m.closeTime).toLocaleString()}</Meta>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }}>
+      <Stack.Screen options={{ title: m.underlying === "SPX" ? "S&P 500" : m.underlying === "NDX" ? "Nasdaq-100" : m.underlying === "BTC" ? "Bitcoin" : m.underlying === "ETH" ? "Ether" : m.underlying === "FED" ? "Fed" : "CPI" }} />
+      <View style={s.hero}>
+        <Text style={s.title}>{cleanTitle(m.title)}</Text>
+        <Meta>{m.subtitle ? `${cleanTitle(m.subtitle)} · ` : ""}closes {new Date(m.closeTime).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</Meta>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, marginTop: 8 }}>
+          <Num size={60}>{chance != null ? `${chance}%` : "--"}</Num>
+          <Meta style={{ marginBottom: 12 }}>chance, from the order book</Meta>
+        </View>
+        <ChanceChart points={hist.data?.points ?? []} width={cw} />
+        <Meta style={{ marginTop: 2 }}>Contract price, last 3 days (hourly). Data, not a recommendation.</Meta>
+      </View>
 
-      <Card style={{ marginTop: 12 }}>
+      {api.preview ? null : <Card>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
           <View>
             <Meta>{chart.data?.label ?? "Underlying"}</Meta>
-            <Num size={30}>{chart.data?.last != null ? chart.data.last.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "--"}</Num>
+            <Num size={28}>{chart.data?.last != null ? chart.data.last.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "--"}</Num>
           </View>
-          <Meta>{chart.data?.source ?? (u === "SPX" || u === "NDX" ? "Index feed coming soon" : "No continuous underlying")}</Meta>
+          <Meta style={{ maxWidth: 170, textAlign: "right" }}>{chart.data?.source ?? (api.preview ? "Live underlying feed shows in the app" : u === "SPX" || u === "NDX" ? "Index feed coming soon" : "No continuous underlying")}</Meta>
         </View>
-        {chart.data && chart.data.points.length > 1 ? <Sparkline points={chart.data.points} width={width - 58} /> : null}
-      </Card>
+        {chart.data && chart.data.points.length > 1 ? <Sparkline points={chart.data.points} width={cw} /> : null}
+      </Card>}
 
       <Card>
         <H2>Order book</H2>
@@ -112,20 +125,25 @@ function Ticket({ ticker, bestYesAsk, bestYesBid }: { ticker: string; bestYesAsk
     if (!input || !quote) return;
     setBusy(true);
     try {
-      const loc = await currentState();
-      if (!loc.state) { Alert.alert("Location needed", loc.error ?? "We could not confirm your state."); return; }
+      const loc = api.preview ? { state: "NY" } : await currentState();
+      if (!loc.state) { sheet({ title: "Location needed", body: ("error" in loc && loc.error) || "We could not confirm your state." }); return; }
       const r = await api.order({ ...input, quotedTotalCents: quote.cost.totalCents }, loc.state);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Order sent", `Filled ${Number(r.order.fill_count)} · resting ${Number(r.order.remaining_count)}`);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      const filled = Number(r.order.fill_count), resting = Number(r.order.remaining_count);
+      sheet({
+        ok: true,
+        title: r.simulated ? "Order simulated" : "Order sent to Kalshi",
+        body: `${action === "buy" ? "Buy" : "Sell"} ${input.count} ${side.toUpperCase()} at ${quote.priceCents}¢. ${filled ? `Filled ${filled}. ` : ""}${resting ? `${resting} resting on the book. ` : ""}All-in ${money(quote.cost.totalCents)}.${r.simulated ? " Preview only: nothing was sent." : ""}`,
+      });
     } catch (e) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       const b = e instanceof ApiError ? e.body : {};
       const msg =
         b.error === "location_blocked" ? (b.reason === "state_blocked" ? `Trading is not available in ${String(b.state)} yet.` : "We could not confirm you are in an eligible US state.")
-        : b.error === "safeguard" ? String(b.detail)
+        : b.error === "safeguard" ? `${String(b.detail)}. Change this in Safeguards.`
         : b.error === "price_moved" ? "The price moved. Review the new total and try again."
         : e instanceof Error ? e.message : String(e);
-      Alert.alert("Order not sent", msg);
+      sheet({ title: "Order not sent", body: msg });
     } finally {
       setBusy(false);
     }
@@ -194,7 +212,8 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
 }
 
 const s = StyleSheet.create({
-  title: { fontFamily: f.display, fontSize: 20, color: c.ink, lineHeight: 26, marginBottom: 4 },
+  title: { fontSize: 20, fontWeight: "700", color: c.ink, lineHeight: 26, marginBottom: 4 },
+  hero: { borderWidth: 1, borderColor: c.gold, borderRadius: 20, padding: 14, backgroundColor: c.cream, marginBottom: 10, ...shadow },
   link: { color: c.goldDark, fontWeight: "700", marginTop: 8 },
   box: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 12, padding: 12, marginVertical: 10 },
   seg: { flexDirection: "row", gap: 6 },

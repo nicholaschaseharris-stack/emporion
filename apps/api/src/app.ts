@@ -90,6 +90,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     };
   });
 
+  /** Contract price history ("chance" over time): last trade close, else bid/ask midpoint. */
+  app.get("/v1/markets/:ticker/history", async (req, reply) => {
+    const { ticker } = req.params as { ticker: string };
+    if (!isFinanceMarket(ticker)) return reply.code(404).send({ error: "not_listed" });
+    const { days } = z.object({ days: z.coerce.number().int().min(1).max(30).default(3) }).parse(req.query);
+    const end = Math.floor(Date.now() / 1000);
+    const candles = await cache.get(`h:${ticker}:${days}`, () =>
+      deps.kalshi.getCandles(seriesOf(ticker), ticker, { start_ts: end - days * 86400, end_ts: end, period_interval: 60 }));
+    const points = candles.map((k) => {
+      const last = k.price.close_dollars ? dollarsToCents(k.price.close_dollars) : null;
+      const bid = dollarsToCents(k.yes_bid.close_dollars), ask = dollarsToCents(k.yes_ask.close_dollars);
+      const mid = bid > 0 && ask < 100 ? Math.round((bid + ask) / 2) : null;
+      return { ts: k.end_period_ts, cents: last ?? mid };
+    }).filter((p): p is { ts: number; cents: number } => p.cents != null);
+    return { ticker, points };
+  });
+
   /** All-in quote. Same math the order endpoint uses, so the ticket can't drift from what we submit. */
   async function quote(body: z.infer<typeof OrderBody>) {
     const [ob, series] = await Promise.all([

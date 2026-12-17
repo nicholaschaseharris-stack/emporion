@@ -132,3 +132,12 @@ export interface Fill {
   created_time?: string;
   ts?: number; // epoch seconds
 }
+
+export interface Candle {
+  end_period_ts: number;
+  price: { close_dollars?: string | null; mean_dollars?: string | null };
+  yes_bid: { close_dollars: string };
+  yes_ask: { close_dollars: string };
+  volume_fp: string;
+  open_interest_fp: string;
+}

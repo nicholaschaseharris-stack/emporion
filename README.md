@@ -23,6 +23,12 @@ pnpm api                    # API on :8787 (demo only unless EMPORION_ALLOW_PROD
 EXPO_PUBLIC_API_URL=http://<your-laptop-ip>:8787 pnpm mobile   # open in Expo Go / dev build
 ```
 
+## Hosted preview
+
+`EXPO_PUBLIC_PREVIEW=1` swaps the API for real Kalshi demo data captured by `pnpm --filter @emporion/api snapshot` (orders simulated).
+Build it with `EXPO_PUBLIC_PREVIEW=1 npx expo export --platform web --output-dir /tmp/web` then
+`python3 apps/mobile/scripts/inline-web.py /tmp/web preview.html` for a single self-contained file.
+
 ## Rules baked into the code
 
 - **Finance only.** `packages/kalshi/src/finance.ts` allowlists series tickers. Kalshi's "Financials" category includes non-finance series, so never filter by category.

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { api, type Safeguards } from "../../api";
 import { Card, ErrorNote, GoldButton, H2, Loading, Meta } from "../../components/ui";
 import { useAsync } from "../../components/useAsync";
 import { c, money } from "../../theme";
+import { sheet, toast } from "../../components/Toast";
 
 export default function SafeguardsScreen() {
   const { data, error, loading, reload } = useAsync(() => api.safeguards(), []);
@@ -17,10 +18,10 @@ export default function SafeguardsScreen() {
     try {
       const r = await api.setSafeguards(b);
       setS(r);
-      if (r.pending) Alert.alert("Scheduled", `Loosening a safeguard takes effect ${new Date(r.pending.effectiveAt).toLocaleString()}.`);
-      else if (msg) Alert.alert("Saved", msg);
+      if (r.pending) sheet({ title: "Scheduled", body: `Loosening a safeguard takes effect ${new Date(r.pending.effectiveAt).toLocaleString()}. Stricter settings always apply at once.` });
+      else if (msg) toast(msg);
     } catch (e) {
-      Alert.alert("Not saved", e instanceof Error ? e.message : String(e));
+      sheet({ title: "Not saved", body: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -29,8 +30,8 @@ export default function SafeguardsScreen() {
   const exclOn = cur.selfExcludedUntil != null && cur.selfExcludedUntil > now;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-      <Pressable onPress={() => save({ killSwitch: !cur.killSwitch })} style={[st.sw, cur.killSwitch && { borderColor: c.no }]}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, maxWidth: 640, width: "100%", alignSelf: "center" }}>
+      <Pressable onPress={() => save({ killSwitch: !cur.killSwitch }, cur.killSwitch ? undefined : "Kill switch on. New buys are blocked.")} style={[st.sw, cur.killSwitch && { borderColor: c.no }]}>
         <View style={{ flex: 1 }}>
           <Text style={st.swTitle}>Kill switch</Text>
           <Meta>Blocks every new buy at once. Selling to close stays open. Turning it off waits 24 hours.</Meta>
@@ -58,10 +59,7 @@ export default function SafeguardsScreen() {
         <Meta>{exclOn ? `Excluded until ${new Date(cur.selfExcludedUntil!).toLocaleDateString()}. This cannot be shortened.` : "Block all new buys for months or years. This cannot be undone early."}</Meta>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
           {[{ d: 180, l: "6 months" }, { d: 365, l: "1 year" }, { d: 1825, l: "5 years" }].map((x) => (
-            <Small key={x.d} label={x.l} onPress={() => Alert.alert("Self-exclude?", `No new buys for ${x.l}. You cannot reverse this.`, [
-              { text: "Cancel", style: "cancel" },
-              { text: "Exclude me", style: "destructive", onPress: () => save({ selfExcludeDays: x.d }, "Self-exclusion is on.") },
-            ])} />
+            <Small key={x.d} label={x.l} onPress={() => sheet({ title: "Self-exclude?", body: `No new buys for ${x.l}. You cannot reverse this.`, confirm: { label: "Exclude me", onConfirm: () => save({ selfExcludeDays: x.d }, "Self-exclusion is on.") } })} />
           ))}
         </View>
       </Card>

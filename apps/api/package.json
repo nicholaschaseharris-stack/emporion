@@ -7,7 +7,8 @@
     "dev": "NODE_USE_ENV_PROXY=1 tsx watch src/server.ts",
     "start": "NODE_USE_ENV_PROXY=1 tsx src/server.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "snapshot": "NODE_USE_ENV_PROXY=1 tsx scripts/snapshot.ts"
   },
   "dependencies": {
     "@emporion/core": "workspace:*",

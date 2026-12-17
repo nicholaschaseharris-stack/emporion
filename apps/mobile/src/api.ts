@@ -61,11 +61,8 @@ export interface Portfolio {
   custodyNote: string;
 }
 
-export class ApiError extends Error {
-  constructor(public status: number, public body: Record<string, unknown>) {
-    super(String(body.detail ?? body.error ?? status));
-  }
-}
+import { ApiError } from "./errors";
+export { ApiError };
 
 async function call<T>(path: string, init?: RequestInit & { state?: string | null }): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -76,14 +73,22 @@ async function call<T>(path: string, init?: RequestInit & { state?: string | nul
   return body as T;
 }
 
-export const api = {
+export interface History { ticker: string; points: { ts: number; cents: number }[] }
+
+const liveApi = {
+  preview: null as null | { capturedAt: string },
   markets: (underlying?: Underlying) => call<{ markets: MarketSummary[] }>(`/v1/markets${underlying ? `?underlying=${underlying}` : ""}`),
   market: (ticker: string) => call<MarketDetail>(`/v1/markets/${encodeURIComponent(ticker)}`),
+  history: (ticker: string) => call<History>(`/v1/markets/${encodeURIComponent(ticker)}/history?days=3`),
   quote: (o: OrderInput) => call<Quote>("/v1/quote", { method: "POST", body: JSON.stringify(o) }),
   order: (o: OrderInput, state: string | null) =>
-    call<{ order: { order_id: string; fill_count: string; remaining_count: string }; quote: Quote }>("/v1/orders", { method: "POST", body: JSON.stringify(o), state }),
+    call<{ order: { order_id: string; fill_count: string; remaining_count: string }; quote: Quote; simulated?: boolean }>("/v1/orders", { method: "POST", body: JSON.stringify(o), state }),
   portfolio: () => call<Portfolio>("/v1/portfolio"),
   safeguards: () => call<Safeguards>("/v1/safeguards"),
   setSafeguards: (b: Partial<{ dailyLossLimitCents: number | null; maxOrderCostCents: number | null; killSwitch: boolean; coolOffHours: number; selfExcludeDays: number }>) =>
     call<Safeguards>("/v1/safeguards", { method: "PUT", body: JSON.stringify(b) }),
 };
+
+export type Api = typeof liveApi;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+export const api: Api = process.env.EXPO_PUBLIC_PREVIEW === "1" ? require("./preview").previewApi : liveApi;
